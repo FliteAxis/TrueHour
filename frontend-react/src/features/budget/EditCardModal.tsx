@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useBudgetStore } from "../../store/budgetStore";
 import { useUserStore } from "../../store/userStore";
 import type { BudgetCard, UserAircraft } from "../../types/api";
+import { API_BASE } from "../../services/api";
 
 interface EditCardModalProps {
   isOpen: boolean;
@@ -85,7 +86,7 @@ export function EditCardModal({ isOpen, onClose, card }: EditCardModalProps) {
     const loadAircraft = async () => {
       setIsLoadingAircraft(true);
       try {
-        const response = await fetch("http://localhost:8000/api/user/aircraft?is_active=true");
+        const response = await fetch(`${API_BASE}/api/user/aircraft?is_active=true`);
         if (response.ok) {
           const data = await response.json();
           setAircraft(data);

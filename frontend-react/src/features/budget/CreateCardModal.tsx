@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useBudgetStore } from "../../store/budgetStore";
 import { useUserStore } from "../../store/userStore";
 import type { UserAircraft, CostCalculation } from "../../types/api";
+import { API_BASE } from "../../services/api";
 
 interface CreateCardModalProps {
   isOpen: boolean;
@@ -68,7 +69,7 @@ export function CreateCardModal({ isOpen, onClose }: CreateCardModalProps) {
     const loadAircraft = async () => {
       setIsLoadingAircraft(true);
       try {
-        const response = await fetch("http://localhost:8000/api/user/aircraft?is_active=true");
+        const response = await fetch(`${API_BASE}/api/user/aircraft?is_active=true`);
         if (response.ok) {
           const data = await response.json();
           setAircraft(data);
@@ -183,7 +184,7 @@ export function CreateCardModal({ isOpen, onClose }: CreateCardModalProps) {
       const hoursWithBuffer = parseFloat(formData.associated_hours) * bufferMultiplier;
 
       const response = await fetch(
-        `http://localhost:8000/api/user/budget-cards/calculate-cost?aircraft_id=${formData.aircraft_id}&hours=${hoursWithBuffer}&rate_type=${formData.hourly_rate_type}`,
+        `${API_BASE}/api/user/budget-cards/calculate-cost?aircraft_id=${formData.aircraft_id}&hours=${hoursWithBuffer}&rate_type=${formData.hourly_rate_type}`,
         { method: "POST" }
       );
 
