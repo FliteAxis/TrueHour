@@ -19,7 +19,7 @@ import type {
 } from "../types/api";
 
 // Use empty string for API_BASE to use relative URLs (Vite proxy will handle routing to backend)
-const API_BASE = import.meta.env.VITE_API_URL || "";
+export const API_BASE = import.meta.env.VITE_API_URL || "";
 
 // Helper for handling API responses
 async function handleResponse<T>(response: Response): Promise<T> {

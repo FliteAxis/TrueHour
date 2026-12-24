@@ -4,6 +4,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
 import type { UserAircraft } from "../../types/api";
+import { API_BASE } from "../../services/api";
 
 type RateType = "wet" | "dry" | "owned";
 
@@ -55,7 +56,7 @@ export function AircraftRatesView() {
     setIsLoading(true);
     setError(null);
     try {
-      const response = await fetch("http://localhost:8000/api/user/aircraft?is_active=true");
+      const response = await fetch(`${API_BASE}/api/user/aircraft?is_active=true`);
       if (!response.ok) throw new Error("Failed to load aircraft");
 
       const data: UserAircraft[] = await response.json();
@@ -152,7 +153,7 @@ export function AircraftRatesView() {
         updateData.category = "owned";
       }
 
-      const response = await fetch(`http://localhost:8000/api/user/aircraft/${aircraftId}`, {
+      const response = await fetch(`${API_BASE}/api/user/aircraft/${aircraftId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updateData),

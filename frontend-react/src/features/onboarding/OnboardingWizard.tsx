@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useUserStore } from "../../store/userStore";
 import type { FlightSummary, UserAircraft } from "../../types/api";
-import { getFlightSummary } from "../../services/api";
+import { API_BASE, getFlightSummary } from "../../services/api";
 
 type OnboardingPath = "foreflight" | "manual" | "skip";
 type ForeFlightStep = "upload" | "aircraft" | "hours" | "certification" | "review";
@@ -155,7 +155,7 @@ export default function OnboardingWizard() {
       const formData = new FormData();
       formData.append("file", selectedFile);
 
-      const response = await fetch("http://localhost:8000/api/user/flights/import", {
+      const response = await fetch(`${API_BASE}/api/user/flights/import`, {
         method: "POST",
         body: formData,
       });
@@ -174,7 +174,7 @@ export default function OnboardingWizard() {
       });
 
       // Automatically fetch aircraft and advance to aircraft screen
-      const aircraftResponse = await fetch("http://localhost:8000/api/user/aircraft");
+      const aircraftResponse = await fetch(`${API_BASE}/api/user/aircraft`);
       const aircraftData = await aircraftResponse.json();
       setAircraft(aircraftData);
 
