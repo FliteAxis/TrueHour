@@ -243,11 +243,11 @@ async def calculate_training_cost(
                 raise HTTPException(status_code=400, detail="Aircraft does not have a dry hourly rate")
 
             dry_rate = aircraft["hourly_rate_dry"]
-            fuel_cost_per_hour = Decimal("0")
-
-            # Add fuel costs if available
-            if aircraft.get("fuel_burn_rate") and aircraft.get("fuel_price_per_gallon"):
-                fuel_cost_per_hour = aircraft["fuel_burn_rate"] * aircraft["fuel_price_per_gallon"]
+            # The row comes from SELECT *, so these keys are present but NULL when unset;
+            # .get(key, 0) would still return None. Coerce explicitly.
+            fuel_burn_rate = aircraft.get("fuel_burn_rate") or Decimal("0")
+            fuel_price_per_gallon = aircraft.get("fuel_price_per_gallon") or Decimal("0")
+            fuel_cost_per_hour = fuel_burn_rate * fuel_price_per_gallon
 
             aircraft_total_rate = dry_rate + fuel_cost_per_hour
             total_hourly_rate = aircraft_total_rate + instructor_rate
@@ -257,8 +257,8 @@ async def calculate_training_cost(
                 "hours": hours,
                 "rate_type": "dry",
                 "hourly_rate_dry": float(dry_rate),
-                "fuel_burn_rate": float(aircraft.get("fuel_burn_rate", 0)),
-                "fuel_price_per_gallon": float(aircraft.get("fuel_price_per_gallon", 0)),
+                "fuel_burn_rate": float(fuel_burn_rate),
+                "fuel_price_per_gallon": float(fuel_price_per_gallon),
                 "fuel_cost_per_hour": float(fuel_cost_per_hour),
                 "aircraft_total_rate": float(aircraft_total_rate),
                 "instructor_rate": float(instructor_rate),
@@ -266,13 +266,13 @@ async def calculate_training_cost(
                 "total_cost": float(cost),
                 "calculation": (
                     f"{hours} hrs × (${dry_rate}/hr (dry) + "
-                    f"{aircraft.get('fuel_burn_rate', 0)} gal/hr × "
-                    f"${aircraft.get('fuel_price_per_gallon', 0)}/gal + ${instructor_rate}/hr (instructor))"
+                    f"{fuel_burn_rate} gal/hr × "
+                    f"${fuel_price_per_gallon}/gal + ${instructor_rate}/hr (instructor))"
                     if instructor_rate > 0
                     else (
                         f"{hours} hrs × (${dry_rate}/hr (dry) + "
-                        f"{aircraft.get('fuel_burn_rate', 0)} gal/hr × "
-                        f"${aircraft.get('fuel_price_per_gallon', 0)}/gal) = ${cost:.2f}"
+                        f"{fuel_burn_rate} gal/hr × "
+                        f"${fuel_price_per_gallon}/gal) = ${cost:.2f}"
                         if fuel_cost_per_hour > 0
                         else f"{hours} hrs × ${dry_rate}/hr (dry) = ${cost:.2f}"
                     )
