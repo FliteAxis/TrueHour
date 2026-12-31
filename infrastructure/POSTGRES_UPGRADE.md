@@ -1,5 +1,12 @@
 # Verify the PostgreSQL volume before upgrading
 
+For all three templates, set POSTGRES_USER, POSTGRES_DB and POSTGRES_PASSWORD
+to the actual database settings and set DATABASE_URL to the matching URL
+with URL-encoded credentials as needed. Use the same values for restore.
+Changing the environment does not change an existing PostgreSQL role or
+password. Earlier registry templates used the truehour defaults even if
+other settings were present in .env. Verify the actual credentials first.
+
 Existing installations should check their data directory **before replacing
 the old container**. Run the following in the original Compose project, with
 its original Compose file and environment. Use the actual database role and

@@ -80,9 +80,9 @@ services:
         fi
         exec /usr/local/bin/docker-entrypoint.sh postgres
     environment:
-      - POSTGRES_DB=truehour
-      - POSTGRES_USER=truehour
-      - POSTGRES_PASSWORD=truehour
+      - POSTGRES_DB=${POSTGRES_DB:-truehour}
+      - POSTGRES_USER=${POSTGRES_USER:-truehour}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-truehour}
       # postgres:18+ moved PGDATA to /var/lib/postgresql/<major>/docker.
       # Pin it to the mounted path so the named volume is actually used.
       - PGDATA=/var/lib/postgresql/data
@@ -90,7 +90,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U truehour"]
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 5
