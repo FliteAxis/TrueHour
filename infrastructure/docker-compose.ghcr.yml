@@ -51,6 +51,9 @@ services:
           mkdir /var/lib/postgresql/data/.initializing
           export PGDATA=/var/lib/postgresql/data/.initializing
           /usr/local/bin/docker-enforce-initdb.sh
+          if printenv TRUEHOUR_RESTORE | grep -qx isolated; then
+            mkdir /var/lib/postgresql/data/.restore-pending
+          fi
           mv /var/lib/postgresql/data/.initializing /var/lib/postgresql/data/cluster
           exit 0
         fi
@@ -62,6 +65,14 @@ services:
           export PGDATA=/var/lib/postgresql/data/cluster
         elif [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
           echo "Empty database volume. For existing installations restore first. See infrastructure/POSTGRES_UPGRADE.md." >&2
+          exit 1
+        fi
+        if printenv TRUEHOUR_RESTORE | grep -qx isolated; then
+          test -d /var/lib/postgresql/data/.restore-pending
+          exec /usr/local/bin/docker-entrypoint.sh postgres -c listen_addresses=
+        fi
+        if [ -e /var/lib/postgresql/data/.restore-pending ]; then
+          echo "Unverified restore. See infrastructure/POSTGRES_UPGRADE.md." >&2
           exit 1
         fi
         exec /usr/local/bin/docker-entrypoint.sh postgres

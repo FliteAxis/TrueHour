@@ -1,5 +1,7 @@
 # Only for a separate empty restore project. Skip application bootstrap SQL.
 services:
   db:
+    environment:
+      TRUEHOUR_RESTORE: isolated
     volumes:
       - ./restore-empty.sql:/docker-entrypoint-initdb.d/init.sql:ro

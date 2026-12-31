@@ -53,12 +53,23 @@ restore_db() {
 }
 restore_db run --rm --no-deps -e TRUEHOUR_INIT=new db &&
 restore_db up -d --wait db &&
-restore_db exec -T db pg_restore -U truehour --no-owner --exit-on-error -d truehour < "$HOME/truehour-before-upgrade.dump" &&
+restore_db exec -T db pg_restore -U truehour --no-owner --single-transaction --exit-on-error -d truehour < "$HOME/truehour-before-upgrade.dump" &&
 restore_db exec -T db psql -U truehour -Atc 'SELECT count(*) FROM flights'
 ```
 
-Only after successful verification, use the same new project name with
-the regular Compose file to start the application. For rollback before
+The isolated restore accepts only local socket connections. Normal startup
+is blocked while verification is pending. If any step fails, keep the target
+isolated and restart with a new project. Only after comparing the restored
+records and settings with the original, stop the database and approve the
+verified target. Keep the same project name and shell function.
+
+```sh
+restore_db stop db &&
+restore_db run --rm --no-deps --entrypoint rmdir db /var/lib/postgresql/data/.restore-pending &&
+docker compose -p "$project" -f docker-compose.ghcr.yml up -d
+```
+
+For rollback before
 writes, stop the new project and start the original containers with
 `docker compose start` from their original directory.
 

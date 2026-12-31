@@ -24,11 +24,21 @@ verify() {
 verify source_db
 restore_db run --rm --no-deps -e TRUEHOUR_INIT=new db
 restore_db up -d --wait --wait-timeout 60 db
+normal_db() {
+  docker compose --env-file /dev/null -p "$prefix-restore" -f docker-compose.ghcr.yml "$@"
+}
+if restore_db exec -T db pg_isready -h 127.0.0.1; then exit 1; fi
+if output=$(normal_db run --rm --no-deps db 2>&1); then exit 1; fi
+grep -F 'Unverified restore' <<< "$output"
 source_db exec -T db pg_dump -U truehour -Fc truehour |
-  restore_db exec -T db pg_restore -U truehour --no-owner --exit-on-error -d truehour
+  restore_db exec -T db pg_restore -U truehour --no-owner --single-transaction --exit-on-error -d truehour
 verify restore_db
-source_db stop db
 restore_db stop db
+restore_db run --rm --no-deps --entrypoint rmdir db /var/lib/postgresql/data/.restore-pending
+normal_db up -d --wait --wait-timeout 60 db
+verify normal_db
+source_db stop db
+normal_db stop db
 source_db start --wait db
 verify source_db
 
