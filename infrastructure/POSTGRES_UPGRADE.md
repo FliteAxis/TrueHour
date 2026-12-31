@@ -1,0 +1,50 @@
+# Verify the PostgreSQL volume before upgrading
+
+Existing installations should check their data directory **before replacing
+the old container**. Run the following in the original Compose project, with
+its original Compose file and environment. Use the actual database role and
+database name if they differ from the defaults.
+
+```sh
+docker compose exec -T db psql -U truehour -d truehour -Atc 'SHOW data_directory'
+docker compose exec -T db psql -U truehour -d truehour -Atc 'SELECT count(*) FROM flights'
+docker inspect --format '{{json .Mounts}}' "$(docker compose ps -q db)"
+```
+
+The new configuration uses the named volume at `/var/lib/postgresql/data`.
+Earlier PostgreSQL 18 containers could store records at
+`/var/lib/postgresql/18/docker` on a separate, potentially anonymous parent
+volume. The startup guard can only detect that cluster when the volume is
+still mounted. Keep a record of both volume names. Never delete volumes as
+part of this upgrade.
+
+1. Stop application writes. Keep the original database running for backup.
+   Save the existing images, configuration and volume names for rollback.
+2. Back up the database to private storage with enough space. Use a fresh
+   file name. Check the dump and verify an isolated restore.
+3. If the old directory differs, use an isolated PostgreSQL 18 instance
+   with a fresh named volume mounted at the new path. Do not run TrueHour
+   bootstrap SQL in the restore target. Start with an empty database owned
+   by the application role. Restore before starting the application.
+4. Verify flight counts, user settings and representative records. Point
+   the new Compose project at the restored volume, leaving the original
+   parent volume detached and preserved. Start the application and check
+   health and existing records before allowing writes.
+5. For rollback before accepting writes, stop the new stack and restart
+   the original database and application with their original volumes.
+   After writes resume, reconcile those changes before rolling back.
+
+Example backup and restore commands assume separate Compose projects and
+a pre-created empty restore target. Keep the backup outside the repository.
+
+```sh
+umask 077
+set -C
+docker compose exec -T db pg_dump -U truehour -Fc truehour > "$HOME/truehour-before-upgrade.dump"
+pg_restore --list "$HOME/truehour-before-upgrade.dump"
+docker compose -p restore exec -T db pg_restore -U truehour --no-owner --exit-on-error -d truehour < "$HOME/truehour-before-upgrade.dump"
+```
+
+For a fresh installation with no existing database, use the normal
+initialization process. Configure database credentials for the API and
+database. The static frontend does not require the database environment.
