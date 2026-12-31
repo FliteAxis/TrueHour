@@ -86,8 +86,9 @@ class Database:
         cursor = self.conn.execute("SELECT COUNT(*) as cnt FROM master")
         count = cursor.fetchone()["cnt"]
 
-        cursor = self.conn.execute("SELECT value FROM metadata WHERE key = 'last_updated'")
-        row = cursor.fetchone()
-        last_updated = row["value"] if row else None
+        return StatsResponse(record_count=count, last_updated=self.last_updated())
 
-        return StatsResponse(record_count=count, last_updated=last_updated)
+    def last_updated(self) -> Optional[str]:
+        """Read only the timestamp so startup never needs to count aircraft."""
+        row = self.conn.execute("SELECT value FROM metadata WHERE key = 'last_updated'").fetchone()
+        return row["value"] if row else None
