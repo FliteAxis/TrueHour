@@ -1,7 +1,9 @@
 """TrueHour: Aviation Expense Tracking and Flight Management API"""
 
 import os
+import sqlite3
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from dotenv import load_dotenv
@@ -38,6 +40,23 @@ STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
 db: Optional[Database] = None
 
 
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _faa_age_days(stamp: Optional[str]) -> Optional[int]:
+    if not stamp:
+        return None
+    try:
+        updated = datetime.fromisoformat(stamp)
+        if updated.tzinfo is None:
+            return None
+        days = (_utc_now() - updated).days
+        return days if days >= 0 else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global db
@@ -56,6 +75,12 @@ async def lifespan(app: FastAPI):
     # Phase 0: Allow startup without FAA database
     if os.path.exists(DB_PATH):
         db = Database(DB_PATH)
+        try:
+            stamp = db.last_updated()
+        except sqlite3.Error:
+            stamp = None
+        age = _faa_age_days(stamp)
+        print(f"FAA data updated {stamp} ({age} days old)" if age is not None else "FAA data age unknown")
         print(f"✅ FAA database loaded from {DB_PATH}")
     else:
         print(f"⚠️  FAA database not found at {DB_PATH} - aircraft lookup disabled")
@@ -357,6 +382,7 @@ async def health():
         database_exists=os.path.exists(DB_PATH),
         record_count=stats.record_count,
         last_updated=stats.last_updated,
+        faa_data_age_days=_faa_age_days(stats.last_updated),
     )
 
 

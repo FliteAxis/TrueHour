@@ -30,6 +30,8 @@ cd TrueHour/infrastructure
 
 # Copy environment file and start containers
 cp .env.example .env
+# Fresh installations only. For upgrades follow infrastructure/POSTGRES_UPGRADE.md first.
+docker compose run --rm --no-deps -e TRUEHOUR_INIT=new db
 docker compose up -d
 
 # Access the application
@@ -371,9 +373,7 @@ docker ps | grep postgres
 # View database logs
 docker-compose logs db
 
-# Reset database (⚠️ destroys all data)
-docker-compose down -v
-docker-compose up -d
+# If the volume is empty, check infrastructure/POSTGRES_UPGRADE.md before continuing.
 ```
 
 ### Port conflicts

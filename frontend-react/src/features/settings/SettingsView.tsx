@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
-import { getUserSettings, updateUserSettings } from "../../services/api";
+import { API_BASE, getUserSettings, updateUserSettings } from "../../services/api";
 import type { UserSettings, UserAircraft } from "../../types/api";
 
 export function SettingsView() {
@@ -90,7 +90,7 @@ export function SettingsView() {
       const loadAircraft = async () => {
         setIsLoadingAircraft(true);
         try {
-          const response = await fetch("http://localhost:8000/api/user/aircraft?is_active=true");
+          const response = await fetch(`${API_BASE}/api/user/aircraft?is_active=true`);
           if (response.ok) {
             const data = await response.json();
             setAircraft(data);

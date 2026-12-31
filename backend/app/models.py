@@ -94,6 +94,7 @@ class HealthResponse(BaseModel):
     database_exists: bool
     record_count: int
     last_updated: Optional[str] = None
+    faa_data_age_days: Optional[int] = Field(None, description="Full days since FAA update, or null if unknown")
 
 
 class StatsResponse(BaseModel):

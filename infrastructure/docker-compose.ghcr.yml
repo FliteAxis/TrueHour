@@ -10,15 +10,13 @@ services:
     networks:
       - truehour-network
     restart: unless-stopped
-    env_file:
-      - .env
 
   api:
     image: ghcr.io/fliteaxis/truehour-api:latest
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql://truehour:truehour@db:5432/truehour
+      - DATABASE_URL=${DATABASE_URL:-postgresql://truehour:truehour@db:5432/truehour}
       - DB_PATH=/app/data/aircraft.db
       - ENABLE_FAA_LOOKUP=${ENABLE_FAA_LOOKUP:-false}
     depends_on:
@@ -32,15 +30,64 @@ services:
 
   db:
     image: postgres:18-alpine
+    # Never initialize a second cluster over a visible PostgreSQL 18 installation.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -e /var/lib/postgresql/18/docker/PG_VERSION ]; then
+          echo "Previous PostgreSQL 18 cluster detected. See infrastructure/POSTGRES_UPGRADE.md before starting." >&2
+          exit 1
+        fi
+        if [ -e /var/lib/postgresql/data/.initializing ]; then
+          echo "Interrupted initialization. Follow infrastructure/POSTGRES_UPGRADE.md before recovery." >&2
+          exit 1
+        fi
+        if printenv TRUEHOUR_INIT | grep -qx new; then
+          if ls -A /var/lib/postgresql/data | grep -q .; then
+            echo "Refusing to initialize a populated volume." >&2
+            exit 1
+          fi
+          mkdir /var/lib/postgresql/data/.initializing
+          export PGDATA=/var/lib/postgresql/data/.initializing
+          /usr/local/bin/docker-enforce-initdb.sh
+          if printenv TRUEHOUR_RESTORE | grep -qx isolated; then
+            mkdir /var/lib/postgresql/data/.restore-pending
+          fi
+          mv /var/lib/postgresql/data/.initializing /var/lib/postgresql/data/cluster
+          exit 0
+        fi
+        if [ -d /var/lib/postgresql/data/cluster ]; then
+          if [ -e /var/lib/postgresql/data/PG_VERSION ] || [ ! -s /var/lib/postgresql/data/cluster/PG_VERSION ]; then
+            echo "Ambiguous or incomplete database. See infrastructure/POSTGRES_UPGRADE.md." >&2
+            exit 1
+          fi
+          export PGDATA=/var/lib/postgresql/data/cluster
+        elif [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+          echo "Empty database volume. For existing installations restore first. See infrastructure/POSTGRES_UPGRADE.md." >&2
+          exit 1
+        fi
+        if printenv TRUEHOUR_RESTORE | grep -qx isolated; then
+          test -d /var/lib/postgresql/data/.restore-pending
+          exec /usr/local/bin/docker-entrypoint.sh postgres -c listen_addresses=
+        fi
+        if [ -e /var/lib/postgresql/data/.restore-pending ]; then
+          echo "Unverified restore. See infrastructure/POSTGRES_UPGRADE.md." >&2
+          exit 1
+        fi
+        exec /usr/local/bin/docker-entrypoint.sh postgres
     environment:
-      - POSTGRES_DB=truehour
-      - POSTGRES_USER=truehour
-      - POSTGRES_PASSWORD=truehour
+      - POSTGRES_DB=${POSTGRES_DB:-truehour}
+      - POSTGRES_USER=${POSTGRES_USER:-truehour}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-truehour}
+      # postgres:18+ moved PGDATA to /var/lib/postgresql/<major>/docker.
+      # Pin it to the mounted path so the named volume is actually used.
+      - PGDATA=/var/lib/postgresql/data
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U truehour"]
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
       timeout: 5s
       retries: 5
