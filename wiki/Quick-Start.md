@@ -41,6 +41,8 @@ DATABASE_URL=postgresql://truehour:your_secure_password_here@db:5432/truehour
 
 ```bash
 # Start all services
+# Fresh installations only. For upgrades follow infrastructure/POSTGRES_UPGRADE.md first.
+docker compose run --rm --no-deps -e TRUEHOUR_INIT=new db
 docker compose up -d
 
 # View logs (optional)

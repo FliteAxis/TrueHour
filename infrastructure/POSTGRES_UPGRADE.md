@@ -14,8 +14,7 @@ docker inspect --format '{{json .Mounts}}' "$(docker compose ps -q db)"
 The new configuration uses the named volume at `/var/lib/postgresql/data`.
 Earlier PostgreSQL 18 containers could store records at
 `/var/lib/postgresql/18/docker` on a separate, potentially anonymous parent
-volume. The startup guard can only detect that cluster when the volume is
-still mounted. Keep a record of both volume names. Never delete volumes as
+volume. Normal startup refuses an empty target even if the old volume is detached. Keep a record of both volume names. Never delete volumes as
 part of this upgrade.
 
 1. Stop application writes. Keep the original database running for backup.
@@ -45,6 +44,15 @@ pg_restore --list "$HOME/truehour-before-upgrade.dump"
 docker compose -p restore exec -T db pg_restore -U truehour --no-owner --exit-on-error -d truehour < "$HOME/truehour-before-upgrade.dump"
 ```
 
-For a fresh installation with no existing database, use the normal
-initialization process. Configure database credentials for the API and
+For a **fresh installation only**, run the following once from the
+infrastructure directory. Use the same Compose file and project name for
+both commands. Never use this to clear an upgrade error.
+
+```sh
+docker compose run --rm --no-deps -e TRUEHOUR_INIT=new db
+docker compose up -d
+```
+
+The one-off container exits after initialization. Normal startup never
+receives the initialization flag. Configure database credentials for the API and
 database. The static frontend does not require the database environment.

@@ -42,6 +42,13 @@ services:
           echo "Previous PostgreSQL 18 cluster detected. See infrastructure/POSTGRES_UPGRADE.md before starting." >&2
           exit 1
         fi
+        if printenv TRUEHOUR_INIT | grep -qx new; then
+          exec /usr/local/bin/docker-enforce-initdb.sh
+        fi
+        if [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+          echo "Empty database volume. For existing installations restore first. See infrastructure/POSTGRES_UPGRADE.md." >&2
+          exit 1
+        fi
         exec /usr/local/bin/docker-entrypoint.sh postgres
     environment:
       - POSTGRES_DB=truehour

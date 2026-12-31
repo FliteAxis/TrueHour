@@ -34,7 +34,7 @@ def check(directory: Path, filename: str) -> list[str]:
         require("DATABASE_URL" not in services["frontend"].get("environment", {}))
         db = services["db"]
         require(db["environment"]["PGDATA"] == "/var/lib/postgresql/data")
-        require(any((v["target"] == db["environment"]["PGDATA"] and v["type"] == "volume" for v in db["volumes"])))
+        require(any(v["target"] == db["environment"]["PGDATA"] and v["type"] == "volume" for v in db["volumes"]))
         require("/var/lib/postgresql/18/docker/PG_VERSION" in db["entrypoint"][-1])
         entries.append(db["entrypoint"])
     require(entries[0] == entries[1])
@@ -55,11 +55,13 @@ def rehearse(entry: list[str]) -> None:
     containers = []
     volumes = []
 
-    def start(label: str, mounts: list[str], guarded: bool) -> str:
+    def start(label: str, mounts: list[str], guarded: bool, initialize: bool = False) -> str:
         ident = name + "-" + label
         command = ["run", "-d", "--name", ident, "--network=none", "-e", "POSTGRES_HOST_AUTH_METHOD=trust"]
         for mount in mounts:
             command.extend(["-v", mount])
+        if initialize:
+            command.extend(["-e", "TRUEHOUR_INIT=new"])
         if guarded:
             command.extend(["-e", f"PGDATA={root}/data", "--entrypoint", entry[0], image, *entry[1:]])
         else:
@@ -74,6 +76,7 @@ def rehearse(entry: list[str]) -> None:
                 subprocess.run(
                     ["docker", "exec", ident, "pg_isready", "-h", "127.0.0.1", "-U", "postgres"],
                     stdout=subprocess.DEVNULL,
+                    check=False,
                     timeout=10,
                 ).returncode
                 == 0
@@ -99,13 +102,23 @@ def rehearse(entry: list[str]) -> None:
         require(query(source, check) == b"2|184")
         dump = docker("exec", source, "pg_dump", "-U", "postgres", "-Fc", "postgres")
         docker("stop", source)
-        blocked = start("visible", [f"{old}:{root}", child], True)
+        blocked = start("visible", [f"{old}:{root}", child], True, initialize=True)
         require(docker("wait", blocked).strip() == b"1")
         require(
             b"Previous PostgreSQL 18 cluster detected"
             in subprocess.check_output(["docker", "logs", blocked], stderr=subprocess.STDOUT, timeout=10)
         )
         # A detached old volume cannot be detected. Restore to a fresh target.
+        detached = start("detached", [child], True)
+        require(docker("wait", detached).strip() == b"1")
+        require(
+            b"Empty database volume"
+            in subprocess.check_output(["docker", "logs", detached], stderr=subprocess.STDOUT, timeout=10)
+        )
+        initial = start("initialize", [child], True, initialize=True)
+        require(docker("wait", initial).strip() == b"0")
+        again = start("repeat", [child], True, initialize=True)
+        require(docker("wait", again).strip() == b"1")
         target = start("restore", [child], True)
         wait_ready(target)
         require(query(target, "SELECT to_regclass('flights') IS NULL") == b"t")
@@ -138,6 +151,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="truehour-") as tmp:
         variants = ["docker-compose.yml", "docker-compose.ghcr.yml", "docker-compose.ghcr-develop.yml"]
         entries = [check(Path(tmp), name) for name in variants]
-        require(all((entry == entries[0] for entry in entries)))
+        require(all(entry == entries[0] for entry in entries))
         rehearse(entries[0])
         print("Compose configuration, legacy volume detection, restore and rollback passed")
