@@ -254,6 +254,12 @@ jobs:
         run: |
           cat > docker-compose.test.yml << 'EOF'
           services:
+            frontend:
+              image: ${{ env.FRONTEND_IMAGE }}:develop-SHORT_REVISION
+              depends_on:
+                api:
+                  condition: service_healthy
+
             db:
               image: postgres:18-alpine
               environment:
@@ -271,7 +277,7 @@ jobs:
                 - "5432:5432"
 
             api:
-              image: ${{ env.API_IMAGE }}:develop
+              image: ${{ env.API_IMAGE }}:develop-SHORT_REVISION
               environment:
                 DATABASE_URL: postgresql://truehour:truehour@db:5432/truehour
                 ENABLE_FAA_LOOKUP: "true"
@@ -287,10 +293,13 @@ jobs:
                 retries: 10
                 start_period: 15s
           EOF
+          sed -i "s/SHORT_REVISION/${GITHUB_SHA::7}/g" docker-compose.test.yml
 
       - name: Start services
         run: |
-          docker compose -f docker-compose.test.yml up -d --wait --wait-timeout 60
+          docker compose -f docker-compose.test.yml up -d --wait --wait-timeout 120
+          docker compose -f docker-compose.test.yml exec -T frontend wget -qO- http://127.0.0.1/api/v1/health |
+            python -c 'import json,sys; sys.exit(json.load(sys.stdin).get("status") != "healthy")'
 
       - name: Generate test data
         run: |
@@ -305,6 +314,7 @@ jobs:
       - name: Show container logs on failure
         if: failure()
         run: |
+          docker compose -f docker-compose.test.yml logs frontend
           echo "=== API Logs ==="
           docker compose -f docker-compose.test.yml logs api
           echo "=== DB Logs ==="
