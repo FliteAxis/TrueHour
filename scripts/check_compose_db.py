@@ -22,7 +22,8 @@ def check(directory: Path, filename: str) -> list[str]:
     entries = []
     for custom in (False, True):
         override = "postgresql://synthetic:fixture@db:5432/test" if custom else ""
-        (directory / ".env").write_text(f"DATABASE_URL={override}\n")
+        settings = "POSTGRES_USER=synthetic\nPOSTGRES_PASSWORD=fixture\nPOSTGRES_DB=test\n" if custom else ""
+        (directory / ".env").write_text(f"DATABASE_URL={override}\n{settings}")
         data = subprocess.check_output(
             ["docker", "compose", "-f", filename, "config", "--format", "json"],
             cwd=directory,
@@ -31,7 +32,11 @@ def check(directory: Path, filename: str) -> list[str]:
         services = json.loads(data)["services"]
         expected = override or "postgresql://truehour:truehour@db:5432/truehour"
         require(services["api"]["environment"]["DATABASE_URL"] == expected)
-        require("DATABASE_URL" not in services["frontend"].get("environment", {}))
+        private = {"DATABASE_URL", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"}
+        require(private.isdisjoint(services["frontend"].get("environment", {})))
+        credentials = ("synthetic", "fixture", "test") if custom else ("truehour",) * 3
+        keys = ("POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB")
+        require(tuple(services["db"]["environment"][key] for key in keys) == credentials)
         db = services["db"]
         require(db["environment"]["PGDATA"] == "/var/lib/postgresql/data")
         require(any(v["target"] == db["environment"]["PGDATA"] and v["type"] == "volume" for v in db["volumes"]))
