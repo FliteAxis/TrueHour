@@ -75,7 +75,7 @@ The one-off container exits after initialization. Normal startup never
 receives the initialization flag. Configure database credentials for the API and
 database. The static frontend does not require the database environment.
 
-### Interrupted initialization
+## Interrupted initialization
 
 Keep the project's bootstrap volume together with the data volume. A one-off
 initialization records a pending directory there before running PostgreSQL.

@@ -35,6 +35,7 @@ def check(directory: Path, filename: str) -> list[str]:
         db = services["db"]
         require(db["environment"]["PGDATA"] == "/var/lib/postgresql/data")
         require(any(v["target"] == db["environment"]["PGDATA"] and v["type"] == "volume" for v in db["volumes"]))
+        require(any(v["target"] == "/bootstrap" and v["type"] == "volume" for v in db["volumes"]))
         require("/var/lib/postgresql/18/docker/PG_VERSION" in db["entrypoint"][-1])
         entries.append(db["entrypoint"])
     require(entries[0] == entries[1])
@@ -63,7 +64,8 @@ def rehearse(entry: list[str]) -> None:
         if initialize:
             command.extend(["-e", "TRUEHOUR_INIT=new"])
         if guarded:
-            command.extend(["-v", f"{name}-state:/bootstrap"])
+            state = "replacement" if label in ("repeat", "restore") else "state"
+            command.extend(["-v", f"{name}-{state}:/bootstrap"])
             command.extend(["-e", f"PGDATA={root}/data", "--entrypoint", entry[0], image, *entry[1:]])
         else:
             command.append(image)
@@ -90,7 +92,7 @@ def rehearse(entry: list[str]) -> None:
         return docker("exec", ident, "psql", "-U", "postgres", "-At", "-v", "ON_ERROR_STOP=1", "-c", sql).strip()
 
     try:
-        for volume in (old, new, name + "-state"):
+        for volume in (old, new, name + "-state", name + "-replacement"):
             docker("volume", "create", volume)
             volumes.append(volume)
         source = start("original", [f"{old}:{root}"], False)
@@ -118,6 +120,7 @@ def rehearse(entry: list[str]) -> None:
         )
         initial = start("initialize", [child], True, initialize=True)
         require(docker("wait", initial).strip() == b"0")
+        # Replace the marker volume. The data volume must still prevent reinitialization.
         again = start("repeat", [child], True, initialize=True)
         require(docker("wait", again).strip() == b"1")
         target = start("restore", [child], True)
