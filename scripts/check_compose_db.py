@@ -63,6 +63,7 @@ def rehearse(entry: list[str]) -> None:
         if initialize:
             command.extend(["-e", "TRUEHOUR_INIT=new"])
         if guarded:
+            command.extend(["-v", f"{name}-state:/bootstrap"])
             command.extend(["-e", f"PGDATA={root}/data", "--entrypoint", entry[0], image, *entry[1:]])
         else:
             command.append(image)
@@ -89,7 +90,7 @@ def rehearse(entry: list[str]) -> None:
         return docker("exec", ident, "psql", "-U", "postgres", "-At", "-v", "ON_ERROR_STOP=1", "-c", sql).strip()
 
     try:
-        for volume in (old, new):
+        for volume in (old, new, name + "-state"):
             docker("volume", "create", volume)
             volumes.append(volume)
         source = start("original", [f"{old}:{root}"], False)

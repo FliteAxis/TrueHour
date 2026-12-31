@@ -74,3 +74,16 @@ docker compose up -d
 The one-off container exits after initialization. Normal startup never
 receives the initialization flag. Configure database credentials for the API and
 database. The static frontend does not require the database environment.
+
+### Interrupted initialization
+
+Keep the project's bootstrap volume together with the data volume. A one-off
+initialization records a pending directory there before running PostgreSQL.
+Only a successful exit clears it. Existing installations with a populated
+data volume and no pending operation continue to start normally.
+
+If setup fails, leave both volumes intact. Inspect the setup error and correct
+its cause. For an empty new installation, initialize a fresh project under a
+different name. For existing data, restore a verified backup into a separate
+project as above. Validate the records before switching. Do not clear the
+pending directory to force startup.

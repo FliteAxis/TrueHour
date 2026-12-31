@@ -31,3 +31,20 @@ source_db stop db
 restore_db stop db
 source_db start --wait db
 verify source_db
+
+# Inject failure after PG_VERSION exists. Recreating the container must still fail.
+scratch=$(mktemp -d)
+broken_db() {
+  docker compose --env-file /dev/null -p "$prefix-broken" -f docker-compose.ghcr.yml -f "$scratch/broken.yml" "$@"
+}
+trap 'broken_db down -v; cleanup; rm -f "$scratch/broken.yml" "$scratch/error.sql"; rmdir "$scratch"' EXIT
+echo 'SELECT 1/0;' > "$scratch/error.sql"
+cat > "$scratch/broken.yml" <<YAML
+services:
+  db:
+    volumes:
+      - "$scratch/error.sql:/docker-entrypoint-initdb.d/init.sql:ro"
+YAML
+if broken_db run --rm --no-deps -e TRUEHOUR_INIT=new db; then exit 1; fi
+if output=$(broken_db run --rm --no-deps db 2>&1); then exit 1; fi
+grep -F 'Interrupted initialization' <<< "$output"
