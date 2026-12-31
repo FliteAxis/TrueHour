@@ -46,6 +46,42 @@ services:
           echo "Previous PostgreSQL 18 cluster detected. See infrastructure/POSTGRES_UPGRADE.md before starting." >&2
           exit 1
         fi
+        if [ -e /var/lib/postgresql/data/.initializing ]; then
+          echo "Interrupted initialization. Follow infrastructure/POSTGRES_UPGRADE.md before recovery." >&2
+          exit 1
+        fi
+        if printenv TRUEHOUR_INIT | grep -qx new; then
+          if ls -A /var/lib/postgresql/data | grep -q .; then
+            echo "Refusing to initialize a populated volume." >&2
+            exit 1
+          fi
+          mkdir /var/lib/postgresql/data/.initializing
+          export PGDATA=/var/lib/postgresql/data/.initializing
+          /usr/local/bin/docker-enforce-initdb.sh
+          if printenv TRUEHOUR_RESTORE | grep -qx isolated; then
+            mkdir /var/lib/postgresql/data/.restore-pending
+          fi
+          mv /var/lib/postgresql/data/.initializing /var/lib/postgresql/data/cluster
+          exit 0
+        fi
+        if [ -d /var/lib/postgresql/data/cluster ]; then
+          if [ -e /var/lib/postgresql/data/PG_VERSION ] || [ ! -s /var/lib/postgresql/data/cluster/PG_VERSION ]; then
+            echo "Ambiguous or incomplete database. See infrastructure/POSTGRES_UPGRADE.md." >&2
+            exit 1
+          fi
+          export PGDATA=/var/lib/postgresql/data/cluster
+        elif [ ! -s /var/lib/postgresql/data/PG_VERSION ]; then
+          echo "Empty database volume. For existing installations restore first. See infrastructure/POSTGRES_UPGRADE.md." >&2
+          exit 1
+        fi
+        if printenv TRUEHOUR_RESTORE | grep -qx isolated; then
+          test -d /var/lib/postgresql/data/.restore-pending
+          exec /usr/local/bin/docker-entrypoint.sh postgres -c listen_addresses=
+        fi
+        if [ -e /var/lib/postgresql/data/.restore-pending ]; then
+          echo "Unverified restore. See infrastructure/POSTGRES_UPGRADE.md." >&2
+          exit 1
+        fi
         exec /usr/local/bin/docker-entrypoint.sh postgres
     volumes:
       - postgres_data:/var/lib/postgresql/data

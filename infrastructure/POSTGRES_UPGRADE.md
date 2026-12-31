@@ -14,8 +14,7 @@ docker inspect --format '{{json .Mounts}}' "$(docker compose ps -q db)"
 The new configuration uses the named volume at `/var/lib/postgresql/data`.
 Earlier PostgreSQL 18 containers could store records at
 `/var/lib/postgresql/18/docker` on a separate, potentially anonymous parent
-volume. The startup guard can only detect that cluster when the volume is
-still mounted. Keep a record of both volume names. Never delete volumes as
+volume. Normal startup refuses an empty target even if the old volume is detached. Keep a record of both volume names. Never delete volumes as
 part of this upgrade.
 
 1. Stop application writes. Keep the original database running for backup.
@@ -34,17 +33,70 @@ part of this upgrade.
    the original database and application with their original volumes.
    After writes resume, reconcile those changes before rolling back.
 
-Example backup and restore commands assume separate Compose projects and
-a pre-created empty restore target. Keep the backup outside the repository.
+Run the backup in the original installation. Stop on any error. Keep the backup outside the repository.
 
 ```sh
 umask 077
 set -C
 docker compose exec -T db pg_dump -U truehour -Fc truehour > "$HOME/truehour-before-upgrade.dump"
 pg_restore --list "$HOME/truehour-before-upgrade.dump"
-docker compose -p restore exec -T db pg_restore -U truehour --no-owner --exit-on-error -d truehour < "$HOME/truehour-before-upgrade.dump"
 ```
 
-For a fresh installation with no existing database, use the normal
-initialization process. Configure database credentials for the API and
+From the **new** infrastructure directory choose an unused project name.
+Check that its target volume does not exist. The override substitutes empty
+SQL for the application bootstrap. Keep the original project intact.
+
+```sh
+project=truehour-restore-01
+restore_db() {
+  docker compose -p "$project" -f docker-compose.ghcr.yml -f restore.override.yml "$@"
+}
+restore_db run --rm --no-deps -e TRUEHOUR_INIT=new db &&
+restore_db up -d --wait db &&
+restore_db exec -T db pg_restore -U truehour --no-owner --single-transaction --exit-on-error -d truehour < "$HOME/truehour-before-upgrade.dump" &&
+restore_db exec -T db psql -U truehour -Atc 'SELECT count(*) FROM flights'
+```
+
+The isolated restore accepts only local socket connections. Normal startup
+is blocked while verification is pending. If any step fails, keep the target
+isolated and restart with a new project. Only after comparing the restored
+records and settings with the original, stop the database and approve the
+verified target. Keep the same project name and shell function.
+
+```sh
+restore_db stop db &&
+restore_db run --rm --no-deps --entrypoint rmdir db /var/lib/postgresql/data/.restore-pending &&
+docker compose -p "$project" -f docker-compose.ghcr.yml up -d
+```
+
+For rollback before
+writes, stop the new project and start the original containers with
+`docker compose start` from their original directory.
+
+For a **fresh installation only**, run the following once from the
+infrastructure directory. Use the same Compose file and project name for
+both commands. Never use this to clear an upgrade error.
+
+```sh
+docker compose run --rm --no-deps -e TRUEHOUR_INIT=new db
+docker compose up -d
+```
+
+The one-off container exits after initialization. Normal startup never
+receives the initialization flag. Configure database credentials for the API and
 database. The static frontend does not require the database environment.
+
+## Interrupted initialization
+
+New installations initialize inside a temporary directory on the same
+named data volume. After PostgreSQL shuts down successfully, the setup
+command renames it to `/var/lib/postgresql/data/cluster`. A surviving
+`.initializing` directory blocks startup. Existing clusters directly at
+`/var/lib/postgresql/data` continue to run in place. Use `SHOW data_directory`
+to check the actual server path.
+
+If setup fails, leave the entire data volume intact. Inspect the setup error and correct
+its cause. For an empty new installation, initialize a fresh project under a
+different name. For existing data, restore a verified backup into a separate
+project as above. Validate the records before switching. Do not clear the
+temporary directory to force startup.

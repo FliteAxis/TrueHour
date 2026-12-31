@@ -20,7 +20,9 @@ jobs:
           python-version: "3.12"
 
       - name: Rehearse PostgreSQL 18 volume upgrade and rollback
-        run: python scripts/check_compose_db.py
+        run: |
+          python scripts/check_compose_db.py
+          bash scripts/check_compose_restore.sh
 
       - name: Cache pip packages
         uses: actions/cache@v5
