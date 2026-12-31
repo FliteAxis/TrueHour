@@ -12,6 +12,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def require(ok: bool) -> None:
+    if not ok:
+        raise RuntimeError("Compose or database recovery check failed")
+
+
 def check(directory: Path, filename: str) -> list[str]:
     shutil.copy(ROOT / "infrastructure" / filename, directory)
     entries = []
@@ -25,14 +30,14 @@ def check(directory: Path, filename: str) -> list[str]:
         )
         services = json.loads(data)["services"]
         expected = override or "postgresql://truehour:truehour@db:5432/truehour"
-        assert services["api"]["environment"]["DATABASE_URL"] == expected
-        assert "DATABASE_URL" not in services["frontend"].get("environment", {})
+        require(services["api"]["environment"]["DATABASE_URL"] == expected)
+        require("DATABASE_URL" not in services["frontend"].get("environment", {}))
         db = services["db"]
-        assert db["environment"]["PGDATA"] == "/var/lib/postgresql/data"
-        assert any(v["target"] == db["environment"]["PGDATA"] and v["type"] == "volume" for v in db["volumes"])
-        assert "/var/lib/postgresql/18/docker/PG_VERSION" in db["entrypoint"][-1]
+        require(db["environment"]["PGDATA"] == "/var/lib/postgresql/data")
+        require(any((v["target"] == db["environment"]["PGDATA"] and v["type"] == "volume" for v in db["volumes"])))
+        require("/var/lib/postgresql/18/docker/PG_VERSION" in db["entrypoint"][-1])
         entries.append(db["entrypoint"])
-    assert entries[0] == entries[1]
+    require(entries[0] == entries[1])
     return entries[0]
 
 
@@ -91,18 +96,19 @@ def rehearse(entry: list[str]) -> None:
             "CREATE TABLE flights(id serial PRIMARY KEY, minutes integer); INSERT INTO flights(minutes) VALUES (117),(67)",
         )
         check = "SELECT count(*),sum(minutes) FROM flights"
-        assert query(source, check) == b"2|184"
+        require(query(source, check) == b"2|184")
         dump = docker("exec", source, "pg_dump", "-U", "postgres", "-Fc", "postgres")
         docker("stop", source)
         blocked = start("visible", [f"{old}:{root}", child], True)
-        assert docker("wait", blocked).strip() == b"1"
-        assert b"Previous PostgreSQL 18 cluster detected" in subprocess.check_output(
-            ["docker", "logs", blocked], stderr=subprocess.STDOUT, timeout=10
+        require(docker("wait", blocked).strip() == b"1")
+        require(
+            b"Previous PostgreSQL 18 cluster detected"
+            in subprocess.check_output(["docker", "logs", blocked], stderr=subprocess.STDOUT, timeout=10)
         )
         # A detached old volume cannot be detected. Restore to a fresh target.
         target = start("restore", [child], True)
         wait_ready(target)
-        assert query(target, "SELECT to_regclass('flights') IS NULL") == b"t"
+        require(query(target, "SELECT to_regclass('flights') IS NULL") == b"t")
         docker(
             "exec",
             "-i",
@@ -116,11 +122,11 @@ def rehearse(entry: list[str]) -> None:
             "postgres",
             data=dump,
         )
-        assert query(target, check) == b"2|184"
+        require(query(target, check) == b"2|184")
         docker("stop", target)
         docker("start", source)
         wait_ready(source)
-        assert query(source, check) == b"2|184"
+        require(query(source, check) == b"2|184")
     finally:
         for ident in reversed(containers):
             docker("container", "rm", "--force", "--volumes", ident)
@@ -132,6 +138,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="truehour-") as tmp:
         variants = ["docker-compose.yml", "docker-compose.ghcr.yml", "docker-compose.ghcr-develop.yml"]
         entries = [check(Path(tmp), name) for name in variants]
-        assert all(entry == entries[0] for entry in entries)
+        require(all((entry == entries[0] for entry in entries)))
         rehearse(entries[0])
         print("Compose configuration, legacy volume detection, restore and rollback passed")
