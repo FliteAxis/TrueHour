@@ -77,13 +77,15 @@ database. The static frontend does not require the database environment.
 
 ## Interrupted initialization
 
-Keep the project's bootstrap volume together with the data volume. A one-off
-initialization records a pending directory there before running PostgreSQL.
-Only a successful exit clears it. Existing installations with a populated
-data volume and no pending operation continue to start normally.
+New installations initialize inside a temporary directory on the same
+named data volume. After PostgreSQL shuts down successfully, the setup
+command renames it to `/var/lib/postgresql/data/cluster`. A surviving
+`.initializing` directory blocks startup. Existing clusters directly at
+`/var/lib/postgresql/data` continue to run in place. Use `SHOW data_directory`
+to check the actual server path.
 
-If setup fails, leave both volumes intact. Inspect the setup error and correct
+If setup fails, leave the entire data volume intact. Inspect the setup error and correct
 its cause. For an empty new installation, initialize a fresh project under a
 different name. For existing data, restore a verified backup into a separate
 project as above. Validate the records before switching. Do not clear the
-pending directory to force startup.
+temporary directory to force startup.
