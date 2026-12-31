@@ -13,8 +13,6 @@ services:
     networks:
       - truehour-network
     restart: unless-stopped
-    env_file:
-      - .env
 
   api:
     image: ghcr.io/fliteaxis/truehour-api:develop
@@ -35,6 +33,16 @@ services:
 
   db:
     image: postgres:18-alpine
+    # Never initialize a second cluster over a visible PostgreSQL 18 installation.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -e /var/lib/postgresql/18/docker/PG_VERSION ]; then
+          echo "Previous PostgreSQL 18 cluster detected. See infrastructure/POSTGRES_UPGRADE.md before starting." >&2
+          exit 1
+        fi
+        exec /usr/local/bin/docker-entrypoint.sh postgres
     environment:
       - POSTGRES_DB=truehour
       - POSTGRES_USER=truehour
