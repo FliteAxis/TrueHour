@@ -1,0 +1,1 @@
+-- Intentionally empty. The verified dump supplies the application schema.

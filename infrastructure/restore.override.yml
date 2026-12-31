@@ -1,0 +1,5 @@
+# Only for a separate empty restore project. Skip application bootstrap SQL.
+services:
+  db:
+    volumes:
+      - ./restore-empty.sql:/docker-entrypoint-initdb.d/init.sql:ro

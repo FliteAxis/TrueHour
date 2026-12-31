@@ -33,16 +33,34 @@ part of this upgrade.
    the original database and application with their original volumes.
    After writes resume, reconcile those changes before rolling back.
 
-Example backup and restore commands assume separate Compose projects and
-a pre-created empty restore target. Keep the backup outside the repository.
+Run the backup in the original installation. Stop on any error. Keep the backup outside the repository.
 
 ```sh
 umask 077
 set -C
 docker compose exec -T db pg_dump -U truehour -Fc truehour > "$HOME/truehour-before-upgrade.dump"
 pg_restore --list "$HOME/truehour-before-upgrade.dump"
-docker compose -p restore exec -T db pg_restore -U truehour --no-owner --exit-on-error -d truehour < "$HOME/truehour-before-upgrade.dump"
 ```
+
+From the **new** infrastructure directory choose an unused project name.
+Check that its target volume does not exist. The override substitutes empty
+SQL for the application bootstrap. Keep the original project intact.
+
+```sh
+project=truehour-restore-01
+restore_db() {
+  docker compose -p "$project" -f docker-compose.ghcr.yml -f restore.override.yml "$@"
+}
+restore_db run --rm --no-deps -e TRUEHOUR_INIT=new db &&
+restore_db up -d --wait db &&
+restore_db exec -T db pg_restore -U truehour --no-owner --exit-on-error -d truehour < "$HOME/truehour-before-upgrade.dump" &&
+restore_db exec -T db psql -U truehour -Atc 'SELECT count(*) FROM flights'
+```
+
+Only after successful verification, use the same new project name with
+the regular Compose file to start the application. For rollback before
+writes, stop the new project and start the original containers with
+`docker compose start` from their original directory.
 
 For a **fresh installation only**, run the following once from the
 infrastructure directory. Use the same Compose file and project name for
